@@ -9,11 +9,9 @@ package-quickgo-artifacts:
     - apt-get update && apt-get install --yes --no-install-recommends git
   script:
     - set -euo pipefail
-    # Build REST services
     - mvn -P all clean package -DskipTests
     # Build the Solr similarity plugin (Java 11 bytecode for Solr 8.11.4)
     - (cd solr-plugin && mvn clean package -DskipTests -Dmaven.compiler.release=11)
-
   artifacts:
     name: "quickgo-artifacts-$CI_PIPELINE_ID"
     paths:
@@ -23,13 +21,16 @@ package-quickgo-artifacts:
       - quickgo-client/target/*.jar
       - solr-plugin/target/similarity_plugin.jar
       - solr-cores/src/main/cores/
-    expire_in: 7 day
+    expire_in: 7 days
 
 .quickgo-rest-image:
   stage: build
   image: docker:24.0.5
   services:
     - docker:24.0.5-dind
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
   needs:
     - job: package-quickgo-artifacts
       artifacts: true
@@ -40,7 +41,8 @@ package-quickgo-artifacts:
     - JAR_FILE=$(ls -1 $JAR_GLOB 2>/dev/null | head -n1)
     - test -n "$JAR_FILE" || { echo "No JAR matched $JAR_GLOB"; exit 1; }
     - IMAGE="$CI_REGISTRY_IMAGE/$SERVICE_NAME:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA"
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" --password-stdin
+    - docker info  # wait for daemon
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build --platform linux/amd64 --build-arg JAR_FILE="$JAR_FILE" -t "$IMAGE" -f "docker/rest/Dockerfile" .
     - docker push "$IMAGE"
   after_script:
@@ -84,11 +86,14 @@ zookeeper-build-and-push-image:
   services:
     - docker:24.0.5-dind
   variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
     IMAGE_NAME: ${CI_REGISTRY_IMAGE}/quickgo-zookeeper
     IMAGE_TAG: 3.8.4
   script:
     - set -euo pipefail
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - docker info  # wait for daemon
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
       if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
         echo "Image exists, skipping build";
@@ -102,7 +107,7 @@ zookeeper-build-and-push-image:
         docker rmi "$IMAGE_NAME:$IMAGE_TAG"
       fi
   after_script:
-    - docker logout $CI_REGISTRY || true
+    - docker logout "$CI_REGISTRY" || true
 
 solr-build-and-push-image:
   stage: build
@@ -113,11 +118,14 @@ solr-build-and-push-image:
     - job: package-quickgo-artifacts
       artifacts: true
   variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
     IMAGE_NAME: ${CI_REGISTRY_IMAGE}/quickgo-solr
     IMAGE_TAG: 8.11.4
   script:
     - set -euo pipefail
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - docker info  # wait for daemon
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
       if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
         echo "Image exists, skipping build";
@@ -132,4 +140,4 @@ solr-build-and-push-image:
         docker rmi "$IMAGE_NAME:$IMAGE_TAG"
       fi
   after_script:
-    - docker logout $CI_REGISTRY || true
+    - docker logout "$CI_REGISTRY" || true
