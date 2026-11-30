@@ -44,9 +44,9 @@ package-quickgo-artifacts:
     - docker build --platform linux/amd64 --build-arg JAR_FILE="$JAR_FILE" -t "$IMAGE" -f "docker/rest/Dockerfile" .
     - docker push "$IMAGE"
   after_script:
-    - docker logout "$CI_REGISTRY"
+    - docker logout "$CI_REGISTRY" || true
 
-build-and-push-quickgo-rest-service-ontology:
+ontology-build-and-push-image:
   extends: .quickgo-rest-image
   rules:
     - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
@@ -54,7 +54,7 @@ build-and-push-quickgo-rest-service-ontology:
     SERVICE_NAME: ontology-rest
     JAR_GLOB: "ontology-rest/target/*.jar"
 
-build-and-push-quickgo-rest-service-annotation:
+annotation-build-and-push-image:
   extends: .quickgo-rest-image
   rules:
     - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
@@ -62,7 +62,7 @@ build-and-push-quickgo-rest-service-annotation:
     SERVICE_NAME: annotation-rest
     JAR_GLOB: "annotation-rest/target/*.jar"
 
-build-and-push-quickgo-rest-service-geneproduct:
+geneproduct-build-and-push-image:
   extends: .quickgo-rest-image
   rules:
     - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
@@ -70,7 +70,7 @@ build-and-push-quickgo-rest-service-geneproduct:
     SERVICE_NAME: geneproduct-rest
     JAR_GLOB: "geneproduct-rest/target/*.jar"
 
-build-and-push-quickgo-rest-service-client:
+client-rest-build-and-push-image:
   extends: .quickgo-rest-image
   rules:
     - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
@@ -78,7 +78,7 @@ build-and-push-quickgo-rest-service-client:
     SERVICE_NAME: quickgo-client
     JAR_GLOB: "quickgo-client/target/*.jar"
 
-build-quickgo-zookeeper:
+zookeeper-build-and-push-image:
   stage: build
   image: docker:24.0.5
   services:
@@ -89,21 +89,22 @@ build-quickgo-zookeeper:
   script:
     - set -euo pipefail
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
-    - if docker inspect $IMAGE_NAME:$IMAGE_TAG >/dev/null 2>&1; then
+    - |
+      if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
         echo "Image exists, skipping build";
         exit 0;
-       else
+      else
         echo "Image not found, building...";
-        docker build --platform linux/amd64 -t ${IMAGE_NAME}:$IMAGE_TAG -f docker/zookeeper/Dockerfile docker/zookeeper/
+        docker build --platform linux/amd64 -t "$IMAGE_NAME:$IMAGE_TAG" -f docker/zookeeper/Dockerfile docker/zookeeper/
         echo "Pushing Docker image to registry..."
-        docker push ${IMAGE_NAME}:$IMAGE_TAG
-        echo "Successfully built and pushed ${IMAGE_NAME}:$IMAGE_TAG"
-        docker rmi ${IMAGE_NAME}:$IMAGE_TAG
+        docker push "$IMAGE_NAME:$IMAGE_TAG"
+        echo "Successfully built and pushed $IMAGE_NAME:$IMAGE_TAG"
+        docker rmi "$IMAGE_NAME:$IMAGE_TAG"
       fi
   after_script:
-    - docker logout $CI_REGISTRY
+    - docker logout $CI_REGISTRY || true
 
-build-quickgo-solr:
+solr-build-and-push-image:
   stage: build
   image: docker:24.0.5
   services:
@@ -117,17 +118,18 @@ build-quickgo-solr:
   script:
     - set -euo pipefail
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
-    - if docker inspect $IMAGE_NAME:$IMAGE_TAG >/dev/null 2>&1; then
+    - |
+      if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
         echo "Image exists, skipping build";
         exit 0;
       else
+        echo "Image not found, building...";
         cp solr-plugin/target/similarity_plugin.jar docker/solr/
-        docker build --platform linux/amd64 -t ${IMAGE_NAME}:$IMAGE_TAG -f docker/solr/Dockerfile docker/solr/
-        docker image ls ${IMAGE_NAME}
+        docker build --platform linux/amd64 -t "$IMAGE_NAME:$IMAGE_TAG" -f docker/solr/Dockerfile docker/solr/
         echo "Pushing Docker image to registry..."
-        docker push ${IMAGE_NAME}:$IMAGE_TAG
-        echo "Successfully built and pushed ${IMAGE_NAME}:$IMAGE_TAG"
-        docker rmi ${IMAGE_NAME}:$IMAGE_TAG
+        docker push "$IMAGE_NAME:$IMAGE_TAG"
+        echo "Successfully built and pushed $IMAGE_NAME:$IMAGE_TAG"
+        docker rmi "$IMAGE_NAME:$IMAGE_TAG"
       fi
   after_script:
-    - docker logout $CI_REGISTRY
+    - docker logout $CI_REGISTRY || true
