@@ -95,8 +95,8 @@ zookeeper-build-and-push-image:
     - docker info  # wait for daemon
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
-      if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
-        echo "Image exists, skipping build";
+      if docker manifest inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
+        echo "Image exists in registry, skipping build";
         exit 0;
       else
         echo "Image not found, building...";
@@ -127,8 +127,8 @@ solr-build-and-push-image:
     - docker info  # wait for daemon
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
-      if docker inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
-        echo "Image exists, skipping build";
+      if docker manifest inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
+        echo "Image exists in registry, skipping build";
         exit 0;
       else
         echo "Image not found, building...";
