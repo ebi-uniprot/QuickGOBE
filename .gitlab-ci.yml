@@ -1,0 +1,133 @@
+stages:
+  - package
+  - build
+
+package-quickgo-artifacts:
+  stage: package
+  image: maven:3.9-eclipse-temurin-21
+  before_script:
+    - apt-get update && apt-get install --yes --no-install-recommends git
+  script:
+    - set -euo pipefail
+    # Build REST services
+    - mvn -P all clean package -DskipTests
+    # Build the Solr similarity plugin (Java 11 bytecode for Solr 8.11.4)
+    - (cd solr-plugin && mvn clean package -DskipTests -Dmaven.compiler.release=11)
+
+  artifacts:
+    name: "quickgo-artifacts-$CI_PIPELINE_ID"
+    paths:
+      - ontology-rest/target/*.jar
+      - annotation-rest/target/*.jar
+      - geneproduct-rest/target/*.jar
+      - quickgo-client/target/*.jar
+      - solr-plugin/target/similarity_plugin.jar
+      - solr-cores/src/main/cores/
+    expire_in: 7 day
+
+.quickgo-rest-image:
+  stage: build
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
+  needs:
+    - job: package-quickgo-artifacts
+      artifacts: true
+  rules:
+    - when: never  # never run as standalone job
+  script:
+    - set -euo pipefail
+    - JAR_FILE=$(ls -1 $JAR_GLOB 2>/dev/null | head -n1)
+    - test -n "$JAR_FILE" || { echo "No JAR matched $JAR_GLOB"; exit 1; }
+    - IMAGE="$CI_REGISTRY_IMAGE/$SERVICE_NAME:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA"
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" --password-stdin
+    - docker build --platform linux/amd64 --build-arg JAR_FILE="$JAR_FILE" -t "$IMAGE" -f "docker/rest/Dockerfile" .
+    - docker push "$IMAGE"
+  after_script:
+    - docker logout "$CI_REGISTRY"
+
+build-and-push-quickgo-rest-service-ontology:
+  extends: .quickgo-rest-image
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
+  variables:
+    SERVICE_NAME: ontology-rest
+    JAR_GLOB: "ontology-rest/target/*.jar"
+
+build-and-push-quickgo-rest-service-annotation:
+  extends: .quickgo-rest-image
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
+  variables:
+    SERVICE_NAME: annotation-rest
+    JAR_GLOB: "annotation-rest/target/*.jar"
+
+build-and-push-quickgo-rest-service-geneproduct:
+  extends: .quickgo-rest-image
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
+  variables:
+    SERVICE_NAME: geneproduct-rest
+    JAR_GLOB: "geneproduct-rest/target/*.jar"
+
+build-and-push-quickgo-rest-service-client:
+  extends: .quickgo-rest-image
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "release"
+  variables:
+    SERVICE_NAME: quickgo-client
+    JAR_GLOB: "quickgo-client/target/*.jar"
+
+build-quickgo-zookeeper:
+  stage: build
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
+  variables:
+    IMAGE_NAME: ${CI_REGISTRY_IMAGE}/quickgo-zookeeper
+    IMAGE_TAG: 3.8.4
+  script:
+    - set -euo pipefail
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - if docker inspect $IMAGE_NAME:$IMAGE_TAG >/dev/null 2>&1; then
+        echo "Image exists, skipping build";
+        exit 0;
+       else
+        echo "Image not found, building...";
+        docker build --platform linux/amd64 -t ${IMAGE_NAME}:$IMAGE_TAG -f docker/zookeeper/Dockerfile docker/zookeeper/
+        echo "Pushing Docker image to registry..."
+        docker push ${IMAGE_NAME}:$IMAGE_TAG
+        echo "Successfully built and pushed ${IMAGE_NAME}:$IMAGE_TAG"
+        docker rmi ${IMAGE_NAME}:$IMAGE_TAG
+      fi
+  after_script:
+    - docker logout $CI_REGISTRY
+
+build-quickgo-solr:
+  stage: build
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
+  needs:
+    - job: package-quickgo-artifacts
+      artifacts: true
+  variables:
+    IMAGE_NAME: ${CI_REGISTRY_IMAGE}/quickgo-solr
+    IMAGE_TAG: 8.11.4
+  script:
+    - set -euo pipefail
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - if docker inspect $IMAGE_NAME:$IMAGE_TAG >/dev/null 2>&1; then
+        echo "Image exists, skipping build";
+        exit 0;
+      else
+        cp solr-plugin/target/similarity_plugin.jar docker/solr/
+        docker build --platform linux/amd64 -t ${IMAGE_NAME}:$IMAGE_TAG -f docker/solr/Dockerfile docker/solr/
+        docker image ls ${IMAGE_NAME}
+        echo "Pushing Docker image to registry..."
+        docker push ${IMAGE_NAME}:$IMAGE_TAG
+        echo "Successfully built and pushed ${IMAGE_NAME}:$IMAGE_TAG"
+        docker rmi ${IMAGE_NAME}:$IMAGE_TAG
+      fi
+  after_script:
+    - docker logout $CI_REGISTRY

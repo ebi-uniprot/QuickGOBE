@@ -1,0 +1,3 @@
+FROM zookeeper:3.8.4
+
+EXPOSE 2181 2888 3888
