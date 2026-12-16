@@ -25,5 +25,6 @@ public class SolrServerWriter<D extends QuickGODocument> implements
 
     @Override public void write(List<? extends D> list) throws Exception {
         server.addBeans(collection, list);
+        server.commit(collection, false, false, true); //fast but Data loss risk
     }
 }
