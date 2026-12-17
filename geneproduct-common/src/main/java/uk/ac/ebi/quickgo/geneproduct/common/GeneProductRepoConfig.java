@@ -30,9 +30,9 @@ public class GeneProductRepoConfig {
     @Bean
     @Profile("httpServer")
     public SolrClient httpSolrServer(@Value("${zookeeper.hosts}") List<String> zkHosts,
-                                     @Value("${solr.hosts}") List<String> solrHosts,
-                                     @Value("${solr.username}") String username,
-                                     @Value("${solr.password}") String password) {
+                                     @Value("${solr.hosts:}") List<String> solrHosts,
+                                     @Value("${solr.username:}") String username,
+                                     @Value("${solr.password:}") String password) {
         if(solrHosts != null && !solrHosts.isEmpty()) {
             String baseUrl = solrHosts.getFirst();
             CredentialsProvider provider = new BasicCredentialsProvider();
