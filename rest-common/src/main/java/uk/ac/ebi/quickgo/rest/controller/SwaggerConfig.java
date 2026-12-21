@@ -1,6 +1,7 @@
 package uk.ac.ebi.quickgo.rest.controller;
 
 import com.google.common.base.Predicates;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.PropertySource;
 import springfox.documentation.builders.PathSelectors;
@@ -21,9 +22,12 @@ import springfox.documentation.swagger2.annotations.EnableSwagger2;
 @EnableSwagger2
 public class SwaggerConfig {
     @Bean
-    public Docket api() {
-        return new Docket(DocumentationType.SWAGGER_2)
-                .useDefaultResponseMessages(false)
+    public Docket api(@Value("${custom.swagger.api.host:}") String swaggerApiHost) {
+        var builder = new Docket(DocumentationType.SWAGGER_2);
+        if(swaggerApiHost != null && !swaggerApiHost.isBlank()){
+            builder.host(swaggerApiHost);
+        }
+        return builder.useDefaultResponseMessages(false)
                 .select()
                 // exclude any spring boot's default APIs e.g., /error:
                 //   we only want our APIs documented
